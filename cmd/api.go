@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rahul810050/go-store/cmd/routes"
-	repo "github.com/rahul810050/go-store/internal/adapters/postgresql/sqlc"
+	// repo "github.com/rahul810050/go-store/internal/adapters/postgresql/sqlc"
 	"github.com/rahul810050/go-store/internal/discounts"
 	"github.com/rahul810050/go-store/internal/pricing"
 	"github.com/rahul810050/go-store/internal/products"
@@ -31,9 +31,9 @@ func (app *application) mount() http.Handler {
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("hi there! its all good"))
 	})
-	queries := repo.New(app.db)
+	// queries := repo.New(app.db)
 
-	productService := products.NewService(queries)
+	productService := products.NewService(app.db)
 	discountService := discounts.NewService(app.db)
 
 	productProvider := routes.NewProductAdapter(productService)
