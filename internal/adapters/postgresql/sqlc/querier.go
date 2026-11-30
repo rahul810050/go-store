@@ -42,6 +42,7 @@ type Querier interface {
 	ListDiscountCampaignsByStatus(ctx context.Context, status string) ([]DiscountCampaign, error)
 	ListEligibleDiscountCampaigns(ctx context.Context) ([]DiscountCampaign, error)
 	ListEligibleDiscountCampaignsByProduct(ctx context.Context, productID int64) ([]DiscountCampaign, error)
+	ListEligibleDiscountCampaignsByProducts(ctx context.Context, dollar_1 []int64) ([]ListEligibleDiscountCampaignsByProductsRow, error)
 	ListOrderItemsByOrderID(ctx context.Context, orderID int64) ([]OrderItem, error)
 	ListOrdersByUserID(ctx context.Context, userID int64) ([]Order, error)
 	ListPaymentsByOrderID(ctx context.Context, orderID int64) ([]Payment, error)

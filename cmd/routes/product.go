@@ -2,14 +2,13 @@ package routes
 
 import (
 	"github.com/go-chi/chi/v5"
-	repo "github.com/rahul810050/go-store/internal/adapters/postgresql/sqlc"
 	"github.com/rahul810050/go-store/internal/middleware"
+	"github.com/rahul810050/go-store/internal/pricing"
 	"github.com/rahul810050/go-store/internal/products"
 )
 
-func RegisterProductRoutes(r chi.Router, queries *repo.Queries) {
-    productService := products.NewService(queries)
-    productHandler := products.NewHandler(productService)
+func RegisterProductRoutes(r chi.Router, productService products.Service, pricingService pricing.Service) {
+    productHandler := products.NewHandler(productService, pricingService)
 
     r.Route("/products", func(r chi.Router) {
         r.Get("/", productHandler.ListProducts)

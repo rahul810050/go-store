@@ -25,6 +25,8 @@ type Service interface {
 	ListEligibleCampaigns(ctx context.Context) ([]repo.DiscountCampaign, error)
 	GetEligibleCampaignByID(ctx context.Context, id int64) (repo.DiscountCampaign, error)
 	ListProductsByEligibleCampaign(ctx context.Context, campaignID int64) ([]repo.Product, error)
+	ListEligibleCampaignsByProduct(ctx context.Context, productID int64) ([]repo.DiscountCampaign, error)
+	ListEligibleCampaignsByProducts(ctx context.Context, productIDs []int64) ([]repo.ListEligibleDiscountCampaignsByProductsRow, error)
 }
 
 type service struct {
@@ -424,4 +426,30 @@ func (s *service) ListProductsByEligibleCampaign(ctx context.Context, campaignID
 	}
 
 	return products, nil
+}
+
+func (s *service) ListEligibleCampaignsByProduct(ctx context.Context, productID int64) ([]repo.DiscountCampaign, error) {
+	if productID <= 0 {
+		return []repo.DiscountCampaign{}, ErrInvalidProductID
+	}
+
+	campaigns, err := s.repo.ListEligibleDiscountCampaignsByProduct(ctx, productID)
+	if err != nil {
+		return []repo.DiscountCampaign{}, err
+	}
+
+	return campaigns, nil
+}
+
+func (s *service) ListEligibleCampaignsByProducts(ctx context.Context, productIDs []int64) ([]repo.ListEligibleDiscountCampaignsByProductsRow, error) {
+    if len(productIDs) == 0 {
+        return []repo.ListEligibleDiscountCampaignsByProductsRow{}, nil
+    }
+
+    campaigns, err := s.repo.ListEligibleDiscountCampaignsByProducts(ctx, productIDs)
+    if err != nil {
+        return nil, err
+    }
+
+    return campaigns, nil
 }

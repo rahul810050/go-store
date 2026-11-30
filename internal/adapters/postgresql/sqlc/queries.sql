@@ -366,3 +366,19 @@ LIMIT 1;
 SELECT COUNT(*)
 FROM discount_campaigns_products
 WHERE campaign_id = $1;
+
+
+-- name: ListEligibleDiscountCampaignsByProducts :many
+SELECT 
+    dcp.product_id,
+    dc.id AS campaign_id,
+    dc.discount_type,
+    dc.discount_value
+FROM discount_campaigns dc
+INNER JOIN discount_campaigns_products dcp
+    ON dcp.campaign_id=dc.id
+WHERE dcp.product_id = ANY($1::bigint[])
+  AND dc.status = 'active'
+  AND dc.start_at <= NOW()
+  AND dc.end_at > NOW()
+ORDER BY dc.created_at DESC;
