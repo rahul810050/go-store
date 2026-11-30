@@ -3,6 +3,7 @@ package products
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	repo "github.com/rahul810050/go-store/internal/adapters/postgresql/sqlc"
 )
 
@@ -15,11 +16,13 @@ type Service interface {
 
 type svc struct {
 	repo repo.Querier
+	db *pgxpool.Pool
 }
 
-func NewService(repo repo.Querier) *svc {
+func NewService(db *pgxpool.Pool) *svc {
 	return &svc{
-		repo: repo,
+		repo: repo.New(db),
+		db: db,
 	}
 }
 
@@ -36,15 +39,31 @@ func (s *svc) CreateProduct(ctx context.Context, data repo.CreateProductParams) 
 }
 
 func (s *svc) CreateProducts(ctx context.Context, data []repo.CreateProductParams) ([]repo.Product, error) {
+	if len(data) == 0 {
+		return []repo.Product{}, nil
+	}
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	qtx := repo.New(tx)
+
 	createdProducts := make([]repo.Product, 0, len(data))
 
 	for _, product := range data {
-		created, err := s.repo.CreateProduct(ctx, product)
+		created, err := qtx.CreateProduct(ctx, product)
 		if err != nil {
 			return nil, err
 		}
 
 		createdProducts = append(createdProducts, created)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 
 	return createdProducts, nil
