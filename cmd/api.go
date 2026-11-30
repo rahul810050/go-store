@@ -12,6 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rahul810050/go-store/cmd/routes"
 	repo "github.com/rahul810050/go-store/internal/adapters/postgresql/sqlc"
+	"github.com/rahul810050/go-store/internal/discounts"
+	"github.com/rahul810050/go-store/internal/pricing"
+	"github.com/rahul810050/go-store/internal/products"
 	"github.com/razorpay/razorpay-go"
 )
 
@@ -30,12 +33,22 @@ func (app *application) mount() http.Handler {
 	})
 	queries := repo.New(app.db)
 
+	productService := products.NewService(queries)
+	discountService := discounts.NewService(app.db)
+
+	productProvider := routes.NewProductAdapter(productService)
+	discountProvider := routes.NewDiscountAdapter(discountService)
+
+	pricingService := pricing.NewService(productProvider, discountProvider)
+
     routes.RegisterAuthRoutes(r, app.db)
-    routes.RegisterProductRoutes(r, queries)
+    routes.RegisterProductRoutes(r, productService, pricingService)
 	routes.RegisterOrderRoutes(r, app.db)
 	routes.RegisterPaymentRoutes(r, app.db, app.razorpayClient, app.cfg.RazorpayKeyID, app.cfg.RazorpayKeySecret)
 	routes.RegisterWebhookRoutes(r, app.db, app.cfg.RazorpayWebhookSecret)
 	routes.RegisterDiscountRoutes(r, app.db)
+
+	
 
 	return r
 }
