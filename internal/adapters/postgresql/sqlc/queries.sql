@@ -382,3 +382,60 @@ WHERE dcp.product_id = ANY($1::bigint[])
   AND dc.start_at <= NOW()
   AND dc.end_at > NOW()
 ORDER BY dc.created_at DESC;
+
+
+-- name: SearchProducts :many
+SELECT *
+FROM products
+WHERE
+    name ILIKE '%' || sqlc.arg(search_query)::text || '%'
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim(sqlc.arg(search_query)::text), ' ')) AS word
+        WHERE name ILIKE '%' || word || '%'
+    ) = array_length(string_to_array(trim(sqlc.arg(search_query)::text), ' '), 1)
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim(sqlc.arg(search_query)::text), ' ')) AS query_word
+        WHERE EXISTS (
+            SELECT 1
+            FROM regexp_split_to_table(products.name, ' ') AS product_word
+            WHERE product_word ILIKE '%' || query_word || '%'
+               OR similarity(product_word, query_word) >= 0.3
+        )
+    ) = array_length(string_to_array(trim(sqlc.arg(search_query)::text), ' '), 1)
+ORDER BY
+    CASE
+        WHEN LOWER(name) = LOWER(trim(sqlc.arg(search_query)::text)) THEN 0
+        ELSE 1
+    END,
+    similarity(name, sqlc.arg(search_query)::text) DESC,
+    (
+        LENGTH(name) - LENGTH(REPLACE(name, ' ', ''))
+    ),
+    LENGTH(name),
+    id
+LIMIT sqlc.arg(limit_count)
+OFFSET sqlc.arg(offset_count);
+
+
+-- name: CountSearchProducts :one
+SELECT COUNT(*)
+FROM products
+WHERE
+    name ILIKE '%' || sqlc.arg(search_query)::text || '%'
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim(sqlc.arg(search_query)::text), ' ')) AS word
+        WHERE name ILIKE '%' || word || '%'
+    ) = array_length(string_to_array(trim(sqlc.arg(search_query)::text), ' '), 1)
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim(sqlc.arg(search_query)::text), ' ')) AS query_word
+        WHERE EXISTS (
+            SELECT 1
+            FROM regexp_split_to_table(products.name, ' ') AS product_word
+            WHERE product_word ILIKE '%' || query_word || '%'
+               OR similarity(product_word, query_word) >= 0.3
+        )
+    ) = array_length(string_to_array(trim(sqlc.arg(search_query)::text), ' '), 1);
