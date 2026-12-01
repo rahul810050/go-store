@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/rahul810050/go-store/internal/env"
@@ -47,7 +48,17 @@ func main(){
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	pool, err := pgxpool.New(ctx, cfg.db.dbstr)
+	poolConfig, err := pgxpool.ParseConfig(cfg.db.dbstr)
+	if err != nil {
+		log.Fatal("failed to parse database config:", err)
+	}
+
+	poolConfig.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET pg_trgm.similarity_threshold = 0.25")
+		return err
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		log.Fatal("failed to create database pool:", err)
 	}

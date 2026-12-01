@@ -18,9 +18,7 @@ import (
 	"github.com/razorpay/razorpay-go"
 )
 
-// user -> GET /products -> service getProducts -> call db SELECT * FROM PRODUCTS
 
-// mount -> we are just creating the router here
 func (app *application) mount() http.Handler {
 	r := chi.NewRouter()
 
@@ -48,12 +46,9 @@ func (app *application) mount() http.Handler {
 	routes.RegisterWebhookRoutes(r, app.db, app.cfg.RazorpayWebhookSecret)
 	routes.RegisterDiscountRoutes(r, app.db)
 
-	
-
 	return r
 }
 
-// run
 func (app *application) run(ctx context.Context, h http.Handler) error {
 	srv := &http.Server{
 		Addr:         app.cfg.addr,
