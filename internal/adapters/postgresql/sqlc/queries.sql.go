@@ -143,6 +143,35 @@ func (q *Queries) CountProductsInDiscountCampaign(ctx context.Context, campaignI
 	return count, err
 }
 
+const countSearchProducts = `-- name: CountSearchProducts :one
+SELECT COUNT(*)
+FROM products
+WHERE
+    name ILIKE '%' || $1::text || '%'
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim($1::text), ' ')) AS word
+        WHERE name ILIKE '%' || word || '%'
+    ) = array_length(string_to_array(trim($1::text), ' '), 1)
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim($1::text), ' ')) AS query_word
+        WHERE EXISTS (
+            SELECT 1
+            FROM regexp_split_to_table(products.name, ' ') AS product_word
+            WHERE product_word ILIKE '%' || query_word || '%'
+               OR similarity(product_word, query_word) >= 0.3
+        )
+    ) = array_length(string_to_array(trim($1::text), ' '), 1)
+`
+
+func (q *Queries) CountSearchProducts(ctx context.Context, searchQuery string) (int64, error) {
+	row := q.db.QueryRow(ctx, countSearchProducts, searchQuery)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createDiscountCampaign = `-- name: CreateDiscountCampaign :one
 INSERT INTO discount_campaigns (
     name,
@@ -1215,6 +1244,73 @@ WHERE family_id = $1
 func (q *Queries) RevokeRefreshTokenFamily(ctx context.Context, familyID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, revokeRefreshTokenFamily, familyID)
 	return err
+}
+
+const searchProducts = `-- name: SearchProducts :many
+SELECT id, name, price, quantity, created_at
+FROM products
+WHERE
+    name ILIKE '%' || $1::text || '%'
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim($1::text), ' ')) AS word
+        WHERE name ILIKE '%' || word || '%'
+    ) = array_length(string_to_array(trim($1::text), ' '), 1)
+    OR (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim($1::text), ' ')) AS query_word
+        WHERE EXISTS (
+            SELECT 1
+            FROM regexp_split_to_table(products.name, ' ') AS product_word
+            WHERE product_word ILIKE '%' || query_word || '%'
+               OR similarity(product_word, query_word) >= 0.3
+        )
+    ) = array_length(string_to_array(trim($1::text), ' '), 1)
+ORDER BY
+    CASE
+        WHEN LOWER(name) = LOWER(trim($1::text)) THEN 0
+        ELSE 1
+    END,
+    similarity(name, $1::text) DESC,
+    (
+        LENGTH(name) - LENGTH(REPLACE(name, ' ', ''))
+    ),
+    LENGTH(name),
+    id
+LIMIT $3
+OFFSET $2
+`
+
+type SearchProductsParams struct {
+	SearchQuery string `json:"search_query"`
+	OffsetCount int32  `json:"offset_count"`
+	LimitCount  int32  `json:"limit_count"`
+}
+
+func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) ([]Product, error) {
+	rows, err := q.db.Query(ctx, searchProducts, arg.SearchQuery, arg.OffsetCount, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Price,
+			&i.Quantity,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateDiscountCampaign = `-- name: UpdateDiscountCampaign :one

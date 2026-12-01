@@ -16,6 +16,7 @@ type Querier interface {
 	CancelDiscountCampaign(ctx context.Context, id int64) (DiscountCampaign, error)
 	ClaimPendingWebhookEvent(ctx context.Context) (WebhookEvent, error)
 	CountProductsInDiscountCampaign(ctx context.Context, campaignID int64) (int64, error)
+	CountSearchProducts(ctx context.Context, searchQuery string) (int64, error)
 	CreateDiscountCampaign(ctx context.Context, arg CreateDiscountCampaignParams) (DiscountCampaign, error)
 	CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error)
 	CreateOrderItem(ctx context.Context, arg CreateOrderItemParams) (OrderItem, error)
@@ -54,6 +55,7 @@ type Querier interface {
 	RemoveProductFromDiscountCampaign(ctx context.Context, arg RemoveProductFromDiscountCampaignParams) (int64, error)
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
 	RevokeRefreshTokenFamily(ctx context.Context, familyID pgtype.UUID) error
+	SearchProducts(ctx context.Context, arg SearchProductsParams) ([]Product, error)
 	UpdateDiscountCampaign(ctx context.Context, arg UpdateDiscountCampaignParams) (DiscountCampaign, error)
 	UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) (Order, error)
 	UpdatePaymentProviderOrderID(ctx context.Context, arg UpdatePaymentProviderOrderIDParams) (Payment, error)
