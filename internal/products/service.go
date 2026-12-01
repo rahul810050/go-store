@@ -12,6 +12,7 @@ type Service interface {
 	FindProductByID(ctx context.Context, id int64) (repo.Product, error)
 	CreateProduct(ctx context.Context, data repo.CreateProductParams) (repo.Product, error)
 	CreateProducts(ctx context.Context, data []repo.CreateProductParams) ([]repo.Product, error)
+	SearchProducts(ctx context.Context, query string, limit int32, offset int32) ([]repo.Product, int64, error)
 }
 
 type svc struct {
@@ -67,4 +68,25 @@ func (s *svc) CreateProducts(ctx context.Context, data []repo.CreateProductParam
 	}
 
 	return createdProducts, nil
+}
+
+func (s *svc) SearchProducts(ctx context.Context, query string, limit int32, offset int32) ([]repo.Product, int64, error) {
+	products, err := s.repo.SearchProducts(ctx, repo.SearchProductsParams{
+		SearchQuery: query,
+		LimitCount: limit,
+		OffsetCount: offset,
+	})
+	if err != nil {
+		return []repo.Product{}, 0, err
+	}
+
+	if products == nil {
+		products = []repo.Product{}
+	}
+
+	total, err := s.repo.CountSearchProducts(ctx, query)
+	if err != nil {
+		return []repo.Product{}, 0, err
+	}
+	return products, total, nil
 }

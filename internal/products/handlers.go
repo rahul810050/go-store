@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	repo "github.com/rahul810050/go-store/internal/adapters/postgresql/sqlc"
@@ -139,4 +140,79 @@ func (h *handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 	}
 
 	jsonwriter.Write(w, http.StatusCreated, createdProducts)
+}
+
+func (h *handler) SearchProducts(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" {
+		http.Error(w, "Search query is required", http.StatusBadRequest)
+		return
+	}
+
+	page, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || page < 1 {
+		page = 1
+	}
+
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit < 1 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	maxInt32 := int64(2147483647)
+
+	if int64(page-1) > maxInt32/int64(limit) {
+		http.Error(w, "page number too large", http.StatusBadRequest)
+		return
+	}
+
+	offset := int32((page - 1) * limit)
+
+	products, total, err := h.service.SearchProducts(
+		r.Context(),
+		query,
+		int32(limit),
+		int32(offset),
+	)
+	if err != nil {
+		http.Error(w, "failed to search products", http.StatusInternalServerError)
+		return
+	}
+
+	priceData := make([]pricing.ProductPriceData, 0, len(products))
+
+	for _, product := range products {
+		priceData = append(priceData, pricing.ProductPriceData{
+			ProductID: product.ID,
+			BasePrice: product.Price,
+		})
+	}
+
+	prices, err := h.pricingService.GetProductPrices(r.Context(), priceData)
+	if err != nil {
+		http.Error(w, "Failed to calculate product prices", http.StatusInternalServerError)
+		return
+	}
+
+	searchProducts := make([]ProductWithPrice, 0, len(products))
+
+	for i, product := range products {
+		searchProducts = append(searchProducts, ProductWithPrice{
+			Product: product,
+			Pricing: prices[i],
+		})
+	}
+
+	response := SearchProductsResponse{
+		Query:    query,
+		Total:   total,
+		Page:    page,
+		Limit:   limit,
+		Products: searchProducts,
+	}
+
+	jsonwriter.Write(w, http.StatusOK, response)
 }

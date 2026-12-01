@@ -12,6 +12,7 @@ func RegisterProductRoutes(r chi.Router, productService products.Service, pricin
 
     r.Route("/products", func(r chi.Router) {
         r.Get("/", productHandler.ListProducts)
+		r.Get("/search", productHandler.SearchProducts)
         r.Get("/{id}", productHandler.FindProductByID)
         r.Group(func(r chi.Router) {
 			r.Use(middleware.AuthMiddleware)
