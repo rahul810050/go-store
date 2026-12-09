@@ -1271,6 +1271,15 @@ ORDER BY
         WHEN LOWER(name) = LOWER(trim($1::text)) THEN 0
         ELSE 1
     END,
+    (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim($1::text), ' ')) AS query_word
+        WHERE EXISTS (
+            SELECT 1
+            FROM regexp_split_to_table(products.name, ' ') AS product_word
+            WHERE product_word ILIKE '%' || query_word || '%'
+        )
+    ) DESC,
     similarity(name, $1::text) DESC,
     (
         LENGTH(name) - LENGTH(REPLACE(name, ' ', ''))
