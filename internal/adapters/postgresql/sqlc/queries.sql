@@ -409,6 +409,15 @@ ORDER BY
         WHEN LOWER(name) = LOWER(trim(sqlc.arg(search_query)::text)) THEN 0
         ELSE 1
     END,
+    (
+        SELECT COUNT(*)
+        FROM unnest(string_to_array(trim(sqlc.arg(search_query)::text), ' ')) AS query_word
+        WHERE EXISTS (
+            SELECT 1
+            FROM regexp_split_to_table(products.name, ' ') AS product_word
+            WHERE product_word ILIKE '%' || query_word || '%'
+        )
+    ) DESC,
     similarity(name, sqlc.arg(search_query)::text) DESC,
     (
         LENGTH(name) - LENGTH(REPLACE(name, ' ', ''))
