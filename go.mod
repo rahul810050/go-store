@@ -8,6 +8,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	github.com/razorpay/razorpay-go v1.4.1
+	github.com/resend/resend-go/v2 v2.28.0
 	golang.org/x/crypto v0.59.0
 )
 

@@ -11,8 +11,10 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rahul810050/go-store/cmd/routes"
+
 	// repo "github.com/rahul810050/go-store/internal/adapters/postgresql/sqlc"
 	"github.com/rahul810050/go-store/internal/discounts"
+	"github.com/rahul810050/go-store/internal/mail"
 	"github.com/rahul810050/go-store/internal/pricing"
 	"github.com/rahul810050/go-store/internal/products"
 	"github.com/razorpay/razorpay-go"
@@ -89,6 +91,7 @@ type application struct {
 	cfg Config
 	db *pgxpool.Pool
 	razorpayClient *razorpay.Client
+	mailer mail.Mailer
 }
 
 type Config struct {
@@ -97,6 +100,8 @@ type Config struct {
 	RazorpayKeyID string
 	RazorpayKeySecret string
 	RazorpayWebhookSecret string
+	ResendAPIKey string
+	MailFrom string
 }
 
 type dbConfig struct {

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/rahul810050/go-store/internal/env"
+	"github.com/rahul810050/go-store/internal/mail"
 	"github.com/rahul810050/go-store/internal/webhooks"
 	"github.com/razorpay/razorpay-go"
 )
@@ -35,6 +36,8 @@ func main(){
 		RazorpayKeyID: env.GetString("RAZORPAY_KEY_ID", ""),
 		RazorpayKeySecret: env.GetString("RAZORPAY_KEY_SECRET", ""),
 		RazorpayWebhookSecret: env.GetString("RAZORPAY_WEBHOOK_SECRET", ""),
+		ResendAPIKey: env.GetString("RESEND_API_KEY", ""),
+		MailFrom:     env.GetString("MAIL_FROM", "onboarding@resend.dev"),
 	}
 
 	if cfg.RazorpayKeyID == "" || cfg.RazorpayKeySecret == "" {
@@ -42,6 +45,15 @@ func main(){
 	}
 	if cfg.RazorpayWebhookSecret == "" {
 		log.Fatal("Razorpay webhook secret is missing")
+	}
+
+	var mailer mail.Mailer
+	if cfg.ResendAPIKey != "" {
+		resendMailer, err := mail.NewResendMailer(cfg.ResendAPIKey, nil)
+		if err != nil {
+			log.Fatal("Failed to initialize resend mailer", err)
+		}
+		mailer = resendMailer
 	}
 
 	// logger
@@ -80,6 +92,7 @@ func main(){
 		cfg: cfg,
 		db: pool,
 		razorpayClient: razorpayClient,
+		mailer: mailer,
 	}
 	// start workers
 	webhookWorker := webhooks.NewWorker(pool)
@@ -90,7 +103,7 @@ func main(){
 		webhookWorker.Run(ctx, 5*time.Second)
 	}()
 	if err := api.run(ctx, api.mount()); err != nil {
-		slog.Error("error while running the server", err)
+		slog.Error("error while running the server", "error", err)
 	}
 
 	stop()
