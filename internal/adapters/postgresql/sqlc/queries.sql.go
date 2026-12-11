@@ -88,6 +88,48 @@ func (q *Queries) CancelDiscountCampaign(ctx context.Context, id int64) (Discoun
 	return i, err
 }
 
+const claimPendingNotification = `-- name: ClaimPendingNotification :one
+WITH next_notification AS (
+    SELECT id
+    FROM notification_outbox
+    WHERE status IN ('pending', 'failed')
+      AND attempts < 5
+      AND next_attempt_at <= NOW()
+    ORDER BY next_attempt_at ASC, created_at ASC
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE notification_outbox AS n
+SET status = 'processing',
+    attempts = attempts + 1,
+    processing_started_at = NOW()
+FROM next_notification
+WHERE n.id = next_notification.id
+RETURNING n.id, n.channel, n.recipient, n.subject, n.html_body, n.text_body, n.idempotency_key, n.status, n.attempts, n.last_error, n.next_attempt_at, n.processing_started_at, n.created_at, n.sent_at
+`
+
+func (q *Queries) ClaimPendingNotification(ctx context.Context) (NotificationOutbox, error) {
+	row := q.db.QueryRow(ctx, claimPendingNotification)
+	var i NotificationOutbox
+	err := row.Scan(
+		&i.ID,
+		&i.Channel,
+		&i.Recipient,
+		&i.Subject,
+		&i.HtmlBody,
+		&i.TextBody,
+		&i.IdempotencyKey,
+		&i.Status,
+		&i.Attempts,
+		&i.LastError,
+		&i.NextAttemptAt,
+		&i.ProcessingStartedAt,
+		&i.CreatedAt,
+		&i.SentAt,
+	)
+	return i, err
+}
+
 const claimPendingWebhookEvent = `-- name: ClaimPendingWebhookEvent :one
 WITH next_event AS (
     SELECT id
@@ -215,6 +257,58 @@ func (q *Queries) CreateDiscountCampaign(ctx context.Context, arg CreateDiscount
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createNotification = `-- name: CreateNotification :one
+INSERT INTO notification_outbox (
+    channel,
+    recipient,
+    subject,
+    html_body,
+    text_body,
+    idempotency_key
+)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (idempotency_key) DO NOTHING
+RETURNING id, channel, recipient, subject, html_body, text_body, idempotency_key, status, attempts, last_error, next_attempt_at, processing_started_at, created_at, sent_at
+`
+
+type CreateNotificationParams struct {
+	Channel        string      `json:"channel"`
+	Recipient      string      `json:"recipient"`
+	Subject        string      `json:"subject"`
+	HtmlBody       pgtype.Text `json:"html_body"`
+	TextBody       pgtype.Text `json:"text_body"`
+	IdempotencyKey string      `json:"idempotency_key"`
+}
+
+func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotificationParams) (NotificationOutbox, error) {
+	row := q.db.QueryRow(ctx, createNotification,
+		arg.Channel,
+		arg.Recipient,
+		arg.Subject,
+		arg.HtmlBody,
+		arg.TextBody,
+		arg.IdempotencyKey,
+	)
+	var i NotificationOutbox
+	err := row.Scan(
+		&i.ID,
+		&i.Channel,
+		&i.Recipient,
+		&i.Subject,
+		&i.HtmlBody,
+		&i.TextBody,
+		&i.IdempotencyKey,
+		&i.Status,
+		&i.Attempts,
+		&i.LastError,
+		&i.NextAttemptAt,
+		&i.ProcessingStartedAt,
+		&i.CreatedAt,
+		&i.SentAt,
 	)
 	return i, err
 }
@@ -544,6 +638,35 @@ func (q *Queries) GetEligibleDiscountCampaignByID(ctx context.Context, id int64)
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getNotificationByIdempotencyKey = `-- name: GetNotificationByIdempotencyKey :one
+SELECT id, channel, recipient, subject, html_body, text_body, idempotency_key, status, attempts, last_error, next_attempt_at, processing_started_at, created_at, sent_at
+FROM notification_outbox
+WHERE idempotency_key = $1
+LIMIT 1
+`
+
+func (q *Queries) GetNotificationByIdempotencyKey(ctx context.Context, idempotencyKey string) (NotificationOutbox, error) {
+	row := q.db.QueryRow(ctx, getNotificationByIdempotencyKey, idempotencyKey)
+	var i NotificationOutbox
+	err := row.Scan(
+		&i.ID,
+		&i.Channel,
+		&i.Recipient,
+		&i.Subject,
+		&i.HtmlBody,
+		&i.TextBody,
+		&i.IdempotencyKey,
+		&i.Status,
+		&i.Attempts,
+		&i.LastError,
+		&i.NextAttemptAt,
+		&i.ProcessingStartedAt,
+		&i.CreatedAt,
+		&i.SentAt,
 	)
 	return i, err
 }
@@ -1152,6 +1275,49 @@ func (q *Queries) ListProductsByDiscountCampaign(ctx context.Context, campaignID
 	return items, nil
 }
 
+const markNotificationAsFailed = `-- name: MarkNotificationAsFailed :exec
+UPDATE notification_outbox
+SET status = CASE
+        WHEN attempts >= 5 THEN 'dead'
+        ELSE 'failed'
+    END,
+    last_error = $2,
+    processing_started_at = NULL,
+    next_attempt_at = CASE
+        WHEN attempts = 1 THEN NOW() + INTERVAL '30 seconds'
+        WHEN attempts = 2 THEN NOW() + INTERVAL '2 minutes'
+        WHEN attempts = 3 THEN NOW() + INTERVAL '5 minutes'
+        WHEN attempts = 4 THEN NOW() + INTERVAL '15 minutes'
+        ELSE NOW()
+    END
+WHERE id = $1
+  AND status = 'processing'
+`
+
+type MarkNotificationAsFailedParams struct {
+	ID        int64       `json:"id"`
+	LastError pgtype.Text `json:"last_error"`
+}
+
+func (q *Queries) MarkNotificationAsFailed(ctx context.Context, arg MarkNotificationAsFailedParams) error {
+	_, err := q.db.Exec(ctx, markNotificationAsFailed, arg.ID, arg.LastError)
+	return err
+}
+
+const markNotificationAsSent = `-- name: MarkNotificationAsSent :exec
+UPDATE notification_outbox
+SET status = 'sent',
+    sent_at = NOW(),
+    processing_started_at = NULL,
+    last_error = NULL
+WHERE id = $1
+`
+
+func (q *Queries) MarkNotificationAsSent(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, markNotificationAsSent, id)
+	return err
+}
+
 const markWebhookEventAsFailed = `-- name: MarkWebhookEventAsFailed :exec
 UPDATE webhook_events
 SET status = 'failed',
@@ -1186,6 +1352,24 @@ WHERE id = $1
 
 func (q *Queries) MarkWebhookEventAsProcessed(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, markWebhookEventAsProcessed, id)
+	return err
+}
+
+const recoverStaleNotifications = `-- name: RecoverStaleNotifications :exec
+UPDATE notification_outbox
+SET status = CASE
+        WHEN attempts >= 5 THEN 'dead'
+        ELSE 'failed'
+    END,
+    last_error = 'worker timed out while processing notification',
+    next_attempt_at = NOW(),
+    processing_started_at = NULL
+WHERE status = 'processing'
+  AND processing_started_at < NOW() - INTERVAL '5 minutes'
+`
+
+func (q *Queries) RecoverStaleNotifications(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, recoverStaleNotifications)
 	return err
 }
 

@@ -448,3 +448,85 @@ WHERE
                OR similarity(product_word, query_word) >= 0.3
         )
     ) = array_length(string_to_array(trim(sqlc.arg(search_query)::text), ' '), 1);
+
+
+-- name: CreateNotification :one
+INSERT INTO notification_outbox (
+    channel,
+    recipient,
+    subject,
+    html_body,
+    text_body,
+    idempotency_key
+)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (idempotency_key) DO NOTHING
+RETURNING *;
+
+
+-- name: GetNotificationByIdempotencyKey :one
+SELECT *
+FROM notification_outbox
+WHERE idempotency_key = $1
+LIMIT 1;
+
+
+-- name: ClaimPendingNotification :one
+WITH next_notification AS (
+    SELECT id
+    FROM notification_outbox
+    WHERE status IN ('pending', 'failed')
+      AND attempts < 5
+      AND next_attempt_at <= NOW()
+    ORDER BY next_attempt_at ASC, created_at ASC
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE notification_outbox AS n
+SET status = 'processing',
+    attempts = attempts + 1,
+    processing_started_at = NOW()
+FROM next_notification
+WHERE n.id = next_notification.id
+RETURNING n.*;
+
+
+-- name: MarkNotificationAsSent :exec
+UPDATE notification_outbox
+SET status = 'sent',
+    sent_at = NOW(),
+    processing_started_at = NULL,
+    last_error = NULL
+WHERE id = $1;
+
+
+-- name: MarkNotificationAsFailed :exec
+UPDATE notification_outbox
+SET status = CASE
+        WHEN attempts >= 5 THEN 'dead'
+        ELSE 'failed'
+    END,
+    last_error = $2,
+    processing_started_at = NULL,
+    next_attempt_at = CASE
+        WHEN attempts = 1 THEN NOW() + INTERVAL '30 seconds'
+        WHEN attempts = 2 THEN NOW() + INTERVAL '2 minutes'
+        WHEN attempts = 3 THEN NOW() + INTERVAL '5 minutes'
+        WHEN attempts = 4 THEN NOW() + INTERVAL '15 minutes'
+        ELSE NOW()
+    END
+WHERE id = $1
+  AND status = 'processing';
+
+
+-- name: RecoverStaleNotifications :exec
+UPDATE notification_outbox
+SET status = CASE
+        WHEN attempts >= 5 THEN 'dead'
+        ELSE 'failed'
+    END,
+    last_error = 'worker timed out while processing notification',
+    next_attempt_at = NOW(),
+    processing_started_at = NULL
+WHERE status = 'processing'
+  AND processing_started_at < NOW() - INTERVAL '5 minutes';
