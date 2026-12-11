@@ -14,11 +14,12 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/rahul810050/go-store/internal/env"
 	"github.com/rahul810050/go-store/internal/mail"
+	"github.com/rahul810050/go-store/internal/notifications"
 	"github.com/rahul810050/go-store/internal/webhooks"
 	"github.com/razorpay/razorpay-go"
 )
 
-func main(){
+func main() {
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
 		os.Interrupt,
@@ -26,18 +27,18 @@ func main(){
 	)
 	defer stop()
 	if err := godotenv.Load(); err != nil {
-        log.Fatal("Error loading .env file")
-    }
+		log.Fatal("Error loading .env file")
+	}
 	cfg := Config{
 		addr: ":8080",
 		db: dbConfig{
 			dbstr: env.GetString("DATABASE_URL", "host=localhost user=postgres password=random123 dbname=ecom sslmode=disable"),
 		},
-		RazorpayKeyID: env.GetString("RAZORPAY_KEY_ID", ""),
-		RazorpayKeySecret: env.GetString("RAZORPAY_KEY_SECRET", ""),
+		RazorpayKeyID:         env.GetString("RAZORPAY_KEY_ID", ""),
+		RazorpayKeySecret:     env.GetString("RAZORPAY_KEY_SECRET", ""),
 		RazorpayWebhookSecret: env.GetString("RAZORPAY_WEBHOOK_SECRET", ""),
-		ResendAPIKey: env.GetString("RESEND_API_KEY", ""),
-		MailFrom:     env.GetString("MAIL_FROM", "onboarding@resend.dev"),
+		ResendAPIKey:          env.GetString("RESEND_API_KEY", ""),
+		MailFrom:              env.GetString("MAIL_FROM", "onboarding@resend.dev"),
 	}
 
 	if cfg.RazorpayKeyID == "" || cfg.RazorpayKeySecret == "" {
@@ -84,15 +85,15 @@ func main(){
 
 	// creating Razorpay client
 	razorpayClient := razorpay.NewClient(
-		cfg.RazorpayKeyID, 
+		cfg.RazorpayKeyID,
 		cfg.RazorpayKeySecret,
 	)
 
 	api := application{
-		cfg: cfg,
-		db: pool,
+		cfg:            cfg,
+		db:             pool,
 		razorpayClient: razorpayClient,
-		mailer: mailer,
+		mailer:         mailer,
 	}
 	// start workers
 	webhookWorker := webhooks.NewWorker(pool)
@@ -102,13 +103,33 @@ func main(){
 		defer close(workerDone)
 		webhookWorker.Run(ctx, 5*time.Second)
 	}()
+
+	// notification worker
+	var notificationDone chan struct{}
+
+	if mailer != nil {
+		notificationWorker := notifications.NewWorker(pool, mailer, cfg.MailFrom)
+		notificationDone = make(chan struct{})
+
+		go func() {
+			defer close(notificationDone)
+			notificationWorker.Run(ctx, 5*time.Second)
+		}()
+
+		log.Println("notification worker started")
+	} else {
+		log.Println("notification worker disabled: Resend API key is not configured")
+	}
+
 	if err := api.run(ctx, api.mount()); err != nil {
 		slog.Error("error while running the server", "error", err)
 	}
 
 	stop()
 	<-workerDone
-
+	if notificationDone != nil {
+		<-notificationDone
+	}
 	log.Println("application shutdown complete")
-	
+
 }

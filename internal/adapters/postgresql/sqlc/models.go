@@ -26,6 +26,23 @@ type DiscountCampaignsProduct struct {
 	ProductID  int64 `json:"product_id"`
 }
 
+type NotificationOutbox struct {
+	ID                  int64              `json:"id"`
+	Channel             string             `json:"channel"`
+	Recipient           string             `json:"recipient"`
+	Subject             string             `json:"subject"`
+	HtmlBody            pgtype.Text        `json:"html_body"`
+	TextBody            pgtype.Text        `json:"text_body"`
+	IdempotencyKey      string             `json:"idempotency_key"`
+	Status              string             `json:"status"`
+	Attempts            int32              `json:"attempts"`
+	LastError           pgtype.Text        `json:"last_error"`
+	NextAttemptAt       pgtype.Timestamptz `json:"next_attempt_at"`
+	ProcessingStartedAt pgtype.Timestamptz `json:"processing_started_at"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	SentAt              pgtype.Timestamptz `json:"sent_at"`
+}
+
 type Order struct {
 	ID          int64              `json:"id"`
 	UserID      int64              `json:"user_id"`

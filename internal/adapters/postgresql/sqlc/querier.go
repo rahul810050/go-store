@@ -14,10 +14,12 @@ type Querier interface {
 	ActivateDiscountCampaign(ctx context.Context, id int64) (DiscountCampaign, error)
 	AddProductToDiscountCampaign(ctx context.Context, arg AddProductToDiscountCampaignParams) error
 	CancelDiscountCampaign(ctx context.Context, id int64) (DiscountCampaign, error)
+	ClaimPendingNotification(ctx context.Context) (NotificationOutbox, error)
 	ClaimPendingWebhookEvent(ctx context.Context) (WebhookEvent, error)
 	CountProductsInDiscountCampaign(ctx context.Context, campaignID int64) (int64, error)
 	CountSearchProducts(ctx context.Context, searchQuery string) (int64, error)
 	CreateDiscountCampaign(ctx context.Context, arg CreateDiscountCampaignParams) (DiscountCampaign, error)
+	CreateNotification(ctx context.Context, arg CreateNotificationParams) (NotificationOutbox, error)
 	CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error)
 	CreateOrderItem(ctx context.Context, arg CreateOrderItemParams) (OrderItem, error)
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
@@ -30,6 +32,7 @@ type Querier interface {
 	GetDiscountCampaignByID(ctx context.Context, id int64) (DiscountCampaign, error)
 	GetDiscountCampaignForUpdate(ctx context.Context, id int64) (DiscountCampaign, error)
 	GetEligibleDiscountCampaignByID(ctx context.Context, id int64) (DiscountCampaign, error)
+	GetNotificationByIdempotencyKey(ctx context.Context, idempotencyKey string) (NotificationOutbox, error)
 	GetOrderByID(ctx context.Context, arg GetOrderByIDParams) (Order, error)
 	GetPaymentByID(ctx context.Context, id int64) (Payment, error)
 	GetPaymentByIDForUpdate(ctx context.Context, id int64) (Payment, error)
@@ -49,8 +52,11 @@ type Querier interface {
 	ListPaymentsByOrderID(ctx context.Context, orderID int64) ([]Payment, error)
 	ListProducts(ctx context.Context) ([]Product, error)
 	ListProductsByDiscountCampaign(ctx context.Context, campaignID int64) ([]Product, error)
+	MarkNotificationAsFailed(ctx context.Context, arg MarkNotificationAsFailedParams) error
+	MarkNotificationAsSent(ctx context.Context, id int64) error
 	MarkWebhookEventAsFailed(ctx context.Context, arg MarkWebhookEventAsFailedParams) error
 	MarkWebhookEventAsProcessed(ctx context.Context, id int64) error
+	RecoverStaleNotifications(ctx context.Context) error
 	RecoverStaleWebhookEvents(ctx context.Context) error
 	RemoveProductFromDiscountCampaign(ctx context.Context, arg RemoveProductFromDiscountCampaignParams) (int64, error)
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
